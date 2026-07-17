@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>mizuraka — guide</title>
+<meta name="theme-color" content="#050806" />
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<nav class="top">
+  <div class="nav-in">
+    <a class="logo" href="/">MIZURAKA<em>_</em> <span style="color:var(--faint); font-weight:400;">/ docs</span></a>
+    <div class="nav-links">
+      <a href="https://mizuraka.xyz">./site</a>
+      <a href="https://github.com/gc0rbs/miz">./source</a>
+    </div>
+  </div>
+</nav>
+
+<div class="shell">
+  <aside class="sidebar">
+    <div>
+      <div class="group-label">docs</div>
+      <nav>
+        <a class='active' href='/docs/'>Guide</a>
+        <a href='/docs/rules'>Rules R1–R5</a>
+        <a href='/docs/cli'>CLI reference</a>
+        <a href='/docs/architecture'>Architecture</a>
+        <a href='/docs/status'>Status</a>
+      </nav>
+    </div>
+  </aside>
+
+  <main>
+    <div class="hero">
+      <div class="eyebrow">mizuraka · guide</div>
+      <h1 class="title">using mizuraka</h1>
+      <p>Install it, scan a token, read the report. That's the whole thing.</p>
+    </div>
+    <div class="doc">
+      <p>mizuraka checks tokens on Pump.fun (chain id 4663) and tells you exactly what
+it found and how it found it.</p>
+<h2>Install</h2>
+<pre><code class="language-bash">uv venv &amp;&amp; source .venv/bin/activate
+uv pip install -e &quot;.[dev]&quot;
+</code></pre>
+<p>(Package will be installable via <code>uv tool install mizuraka</code> once published; for now,
+install from a clone of this repo as above.)</p>
+<h2>Scan a token</h2>
+<p>No setup needed - no account, no config, no API key. Just:</p>
+<pre><code class="language-bash">mizuraka scan &lt;token address&gt;
+</code></pre>
+<p>Example:</p>
+<pre><code class="language-bash">mizuraka scan 0x6CA3093cE4aC7c23E975093Cbf52E2fE9bf17777
+</code></pre>
+<p>This checks the token against chain 4663 right now and prints a report as JSON. Each
+check ("rule") gets a verdict:</p>
+<div class="tblwrap"><table>
+<thead>
+<tr>
+<th>Verdict</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="tag l">pass</span></td>
+<td>Checked - looks fine.</td>
+</tr>
+<tr>
+<td><span class="tag a">warn</span></td>
+<td>Checked - there's a real but non-fatal risk.</td>
+</tr>
+<tr>
+<td><span class="tag r">fail</span></td>
+<td>Checked - genuine red flag.</td>
+</tr>
+<tr>
+<td><span class="tag n">unknown</span></td>
+<td>Couldn't be checked (usually because the contract's source code isn't published).</td>
+</tr>
+</tbody>
+</table></div>
+<p>What gets checked:</p>
+<ul>
+<li><strong>Source verified</strong> - is the contract's code actually public?</li>
+<li><strong>Ownership</strong> - does anyone still hold special control over the contract, or has that
+  been given up?</li>
+<li><strong>Mint authority</strong> - can the creator make more tokens later, diluting everyone else?</li>
+<li><strong>Supply concentration</strong> - how much of the supply sits in a handful of wallets,
+  including the deployer's own share?</li>
+<li><strong>Liquidity</strong> - is there an actual, funded trading pool for this token, or is that
+  just a claim?</li>
+</ul>
+<p>Each finding lists exactly what data it's based on (which on-chain call or API
+response), plus a hash of that data, so the result can be checked independently rather
+than taken on faith. See <a href='/docs/rules'><code>RULES.md</code></a> for the details of each check.</p>
+<p>Useful flags:</p>
+<ul>
+<li><code>--at-block N</code> - check the token as of a specific block instead of right now. Useful
+  if you want to compare notes with someone else's scan of the same token.</li>
+<li><code>--out report.json</code> - write the report to a file instead of printing it.</li>
+</ul>
+<p><strong>Scope:</strong> a scan checks the token's current state at a point in time. Honeypot
+detection (can it be sold, not just bought?) and monitoring for changes after launch
+are coming next - see <a href='/docs/status'>Status</a>.</p>
+<h2>Getting unstuck</h2>
+<ul>
+<li><strong>A scan shows <code>unknown</code> for everything</strong> - the contract's source code isn't
+  published on Blockscout, so there's nothing to check. That's itself worth treating as
+  a red flag for a token.</li>
+<li><strong>A scan is slow or a check comes back <code>unknown</code> with an error message</strong> - Blockscout
+  (the data source) is occasionally flaky; the affected check reports <code>unknown</code> rather
+  than a wrong answer. Try again.</li>
+</ul>
+<hr />
+<h2>Advanced: the local gateway</h2>
+<p>The scanner runs standalone - everything above needs nothing beyond <code>mizuraka scan</code>.
+The rest of this page is about the daemon underneath it, useful if you're developing
+against mizuraka or curious how the logging works. Skip it if you just want to scan
+tokens.</p>
+<h3>Set up</h3>
+<pre><code class="language-bash">mizuraka onboard
+</code></pre>
+<p>Prompts for API keys for Anthropic, OpenAI, and OpenRouter (leave any blank to skip
+it), or run fully offline:</p>
+<pre><code class="language-bash">mizuraka onboard --ollama-only
+</code></pre>
+<p>This writes <code>~/.mizuraka/config.json</code> and prints a gateway token. Your API keys are
+never written to disk - onboard only stores which environment variable to read the key
+from (e.g. <code>ANTHROPIC_API_KEY</code>); mizuraka reads it from your environment each time.</p>
+<h3>Run it</h3>
+<pre><code class="language-bash">mizuraka gateway run &amp;
+</code></pre>
+<p>Only listens on your own machine (<code>127.0.0.1</code>) unless you pass <code>--expose</code>.</p>
+<pre><code class="language-bash">mizuraka chat
+</code></pre>
+<p>Type a message at the <code>&gt;</code> prompt. Every message and every routing decision gets
+written to a log file on your machine (<code>~/.mizuraka/trails/</code>), not sent anywhere else.</p>
+<p>Today <code>chat</code> shows you which model tier your message was routed to; full model
+replies are coming next - see <a href='/docs/status'>Status</a>.</p>
+<h3>Check a log hasn't been tampered with</h3>
+<pre><code class="language-bash">mizuraka replay ~/.mizuraka/trails/gateway.jsonl
+</code></pre>
+<p>Tells you whether the log is intact:</p>
+<pre><code>chain_ok=True events=4
+</code></pre>
+<p>If anything in that file was edited after the fact - even one character - this catches
+it:</p>
+<pre><code>chain_ok=False events=4
+reason: event_hash does not match recomputed hash
+</code></pre>
+<p>Each entry is cryptographically linked to the one before it, so altering any single
+line breaks the chain from that point on, and <code>replay</code> says exactly where.</p>
+<h3>Where things live</h3>
+<p>Everything mizuraka stores lives under <code>~/.mizuraka/</code>: <code>config.json</code> (settings and
+gateway token), <code>trails/</code> (session logs), <code>mizuraka.db</code> (local memory/recall
+database). Nothing in that directory is uploaded anywhere by mizuraka itself.</p>
+<ul>
+<li><strong><code>mizuraka chat</code> says it can't reach the gateway</strong> - start it first with <code>mizuraka
+  gateway run</code>.</li>
+<li><strong><code>mizuraka onboard</code> refuses to run</strong> - it already ran once. Delete
+  <code>~/.mizuraka/config.json</code> to redo setup.</li>
+</ul>
+    </div>
+  </main>
+</div>
+
+<footer>
+  <div class="foot-in">
+    <span class="dotf">MIZURAKA 自ら · MIT LICENSED · EARLY BUILD</span>
+    <span><a href="/">back to top</a></span>
+  </div>
+</footer>
+
+</body>
+</html>
